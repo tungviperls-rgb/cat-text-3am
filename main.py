@@ -6,9 +6,27 @@ import stat
 import sys
 
 ENTRY = (
-    "Dana, 3:17 a.m.: I knocked your glasses off the nightstand "
-    "so you can't see what else I knocked off."
+    "Maya, 3:06 a.m.: I licked your eyelid twice. "
+    "Password accepted. The kitchen is now open."
 )
+
+# Competition gate: one line, at most 120 characters. Keep a safety
+# margin so the entry stays valid in both characters and UTF-8 bytes.
+MAX_CHARS = 115
+MAX_BYTES = 115
+
+
+def check_gate(text):
+    """Return an error message if text breaks the gate, else None."""
+    if not text:
+        return "entry is empty"
+    if "\n" in text or "\r" in text:
+        return "entry must be a single line"
+    if len(text) > MAX_CHARS:
+        return f"entry is {len(text)} characters, over the {MAX_CHARS} limit"
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        return f"entry is {len(text.encode('utf-8'))} bytes, over the {MAX_BYTES} limit"
+    return None
 
 
 def candidate_paths():
@@ -28,10 +46,20 @@ def write_entry(path):
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(ENTRY + "\n")
     os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+    # Read the file back so a truncated or corrupted write is caught
+    # here and the caller can fall through to the next candidate path.
+    with open(path, encoding="utf-8") as handle:
+        written = handle.read()
+    if written != ENTRY + "\n":
+        raise OSError(f"verification failed for {path}: content mismatch")
 
 
 def main():
-    """Write the entry to the first writable candidate path."""
+    """Validate the entry, then write it to the first writable path."""
+    gate_error = check_gate(ENTRY)
+    if gate_error:
+        print(gate_error, file=sys.stderr)
+        return 1
     errors = []
     for path in candidate_paths():
         try:
